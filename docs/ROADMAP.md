@@ -11,7 +11,18 @@ action at a time.
 - Restart Manager to find apps that hold files open.
 - Caches of temp files, Explorer thumbnails, GPU shaders, crash dumps, Electron and other Chromium-based apps, game launchers,
   package managers and browsers.
-- Reports and `history.jsonl`; interface in English and Ukrainian; demo mode (`--demo`) with sample data; 38 tests on fake folder trees.
+- Reports and `history.jsonl`; interface in English and Ukrainian; demo mode (`--demo`) with sample data; tests on fake folder trees.
+
+## Done since 0.1
+
+- A range in a pick leaves out items you must pick yourself; they go only by their own number.
+- Exit status `3` when something chosen was not cleaned, `130` on Ctrl+C (the report is still written).
+- One cleanup at a time across the app and the command line.
+- Reports kept for 30 days and 20 at most; history keeps its last 500 runs.
+- Recycle Bin: moves in batches; what is too big for the bin (counting what the same cleanup already put there), or a drive
+  with the bin turned off, is left alone and named in the report instead of a dialog.
+- Developer caches wait for their tool: npm, the new npx cache (MCP servers started with npx), Yarn, pip, Go and .NET.
+  For Node.js tools winup reads the command line, so an unrelated `node` does not block anything.
 
 ## 1. Health and security checks
 

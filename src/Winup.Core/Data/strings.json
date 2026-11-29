@@ -108,6 +108,10 @@
   "Cache of an app built on Chromium. Close the app first; sign-in, settings and unsaved files are not touched.": {
     "uk": "Кеш застосунку на Chromium. Спершу закрий застосунок; вхід, налаштування й незбережені файли не зачіпаються." },
 
+  "npx cache": { "uk": "Кеш npx" },
+  "Packages npx downloaded to run. npx downloads them again when needed. Skipped while something started with npx runs (MCP servers, for example).": {
+    "uk": "Пакети, які npx завантажив для запуску. npx завантажить їх знову, коли знадобляться. Пропускається, поки працює щось, запущене через npx (наприклад, MCP-сервери)." },
+
   // ---------------------------------------------------------------- command line
   "keep your Windows PC clean": { "uk": "догляд за ПК з Windows" },
   "list what can be cleaned (changes nothing), then pick": { "uk": "показати, що можна почистити (нічого не змінює), потім вибрати" },
@@ -126,6 +130,8 @@
   "Up to level: {0} {1} · {2} {3} · {4} {5}": { "uk": "До рівня: {0} {1} · {2} {3} · {4} {5}" },
   "Clean now? Numbers (1,3 or 2-5), a level (safe, standard, aggressive), or Enter to skip: ": {
     "uk": "Почистити зараз? Номери (1,3 або 2-5), рівень (safe, standard, aggressive) або Enter — пропустити: " },
+  "Not taken by a range: {0}. To clean it, pick it by its own number ({1}).": {
+    "uk": "Діапазон цього не бере: {0}. Щоб почистити, вибери окремо за номером ({1})." },
   "Nothing to clean at level {0}.": { "uk": "На рівні {0} чистити нічого." },
   "Add --yes to clean without a question.": { "uk": "Додай --yes, щоб чистити без питання." },
   "Skipped: {0}": { "uk": "Пропущено: {0}" },
@@ -135,7 +141,12 @@
   "{0} in use or refused": { "uk": "зайнято або відхилено: {0}" },
   "Moved to the Recycle Bin: {0}. The space is freed when you empty the Recycle Bin.": {
     "uk": "Переміщено в Кошик: {0}. Місце звільниться, коли очистиш Кошик." },
+  "Cannot use winup's folder {0}: {1} Nothing was changed.": {
+    "uk": "Не вдається використати папку winup {0}: {1} Нічого не змінено." },
+  "Another winup is cleaning right now. Nothing was changed; try again when it finishes.": {
+    "uk": "Зараз чистить інший winup. Нічого не змінено; спробуй, коли він закінчить." },
   "Removed: {0}": { "uk": "Видалено: {0}" },
+  "Interrupted. Only what is listed here was cleaned.": { "uk": "Перервано. Почищено лише те, що тут перелічено." },
   "Report: {0}": { "uk": "Звіт: {0}" },
   "No cleanups yet.": { "uk": "Очищень ще не було." },
   "free": { "uk": "вільно" },
@@ -173,5 +184,6 @@
   "Moving to the Recycle Bin…": { "uk": "Переміщую в Кошик…" },
   "Skipped: {0} in use or refused.": { "uk": "Пропущено (зайнято або відхилено): {0}." },
   "Done": { "uk": "Готово" },
+  "Not now": { "uk": "Не зараз" },
   "Cleanup failed": { "uk": "Очищення не вдалося" }
 }

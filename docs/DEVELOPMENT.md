@@ -35,7 +35,13 @@ Add `--demo` to either to see sample data instead of your PC (nothing is read or
 3. **A cleanup** (`Cleaner`) asks again whether the app is open and checks every single path with
    [`SafetyPolicy.cs`](../src/Winup.Core/SafetyPolicy.cs) right before moving it to the Recycle Bin. The allowed places and
    protected names live in code, so a bad rule cannot reach anything else.
-4. Each cleanup writes a Markdown report and a line in `history.jsonl` under `%LOCALAPPDATA%\winup`.
+   Paths go in batches of 64 (one shell call each); what a batch leaves behind is checked again and tried alone. Before
+   anything moves, the Recycle Bin's size for that drive is read, so nothing goes that the bin would delete for good.
+4. Each cleanup writes a Markdown report and a line in `history.jsonl` under `%LOCALAPPDATA%\winup`, and holds a lock
+   file there (`RunLock`) so only one cleanup runs at a time.
+
+A rule's `processes` may come with `commandLines`: then only a process whose command line contains one of them counts
+(`node` runs much more than npm). [`BusyProcesses.cs`](../src/Winup.Core/BusyProcesses.cs) decides; tests feed it fake processes.
 
 ## Adding a cache
 

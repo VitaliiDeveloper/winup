@@ -17,6 +17,11 @@ public sealed record Rule
     public IReadOnlyList<string> Paths { get; init; } = [];
     /// <summary>Process names (without .exe). While one runs, the rule is skipped.</summary>
     public IReadOnlyList<string> Processes { get; init; } = [];
+    /// <summary>
+    /// When set, a process from <see cref="Processes"/> counts only if its command line contains one of these
+    /// (node runs much more than npm). A command line that cannot be read counts.
+    /// </summary>
+    public IReadOnlyList<string> CommandLines { get; init; } = [];
     /// <summary>Needs administrator rights to delete.</summary>
     public bool Admin { get; init; }
     /// <summary>Never chosen by a level; only when you tick it yourself.</summary>
@@ -65,6 +70,7 @@ public sealed class RuleSet
                 Kind = d.Kind?.ToLowerInvariant() == "paths" ? CleanKind.Paths : CleanKind.Contents,
                 Paths = d.Paths ?? [],
                 Processes = d.Processes ?? [],
+                CommandLines = d.CommandLines ?? [],
                 Admin = d.Admin,
                 Manual = d.Manual,
                 MinBytes = d.MinBytes ?? 1024 * 1024,
@@ -134,6 +140,7 @@ public sealed class RuleSet
         public string? Kind { get; set; }
         public List<string>? Paths { get; set; }
         public List<string>? Processes { get; set; }
+        public List<string>? CommandLines { get; set; }
         public bool Admin { get; set; }
         public bool Manual { get; set; }
         public long? MinBytes { get; set; }

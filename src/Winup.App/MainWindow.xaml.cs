@@ -224,12 +224,21 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                result = await Task.Run(() =>
+                var r = await Task.Run(() =>
                 {
-                    var r = new Cleaner(_env, new RecycleBin(), _probe).Clean(chosen);
-                    new HistoryStore(_env).Save(r);
-                    return r;
+                    using var held = RunLock.TryAcquire(_env);
+                    if (held is null) return null;
+                    var cleaned = new Cleaner(_env, new RecycleBin(), _probe).Clean(chosen);
+                    new HistoryStore(_env).Save(cleaned);
+                    return cleaned;
                 });
+                if (r is null)
+                {
+                    ShowStatus(InfoBarSeverity.Warning, Loc.T("Not now"),
+                        Loc.T("Another winup is cleaning right now. Nothing was changed; try again when it finishes."));
+                    return;
+                }
+                result = r;
             }
             var msg = Loc.F("Moved to the Recycle Bin: {0}. The space is freed when you empty the Recycle Bin.", Format.Bytes(result.FreedBytes));
             int skipped = result.Skipped.Count();
