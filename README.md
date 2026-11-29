@@ -46,7 +46,7 @@ Some big items, such as all NuGet packages, are listed but only cleaned when you
 - **Apps:** caches of VS Code, Cursor, Slack, Discord, Teams, Telegram and other Electron apps, and of any other
   Chromium-based app, found by how its folder looks.
 - **Games:** Steam, Epic Games, Battle.net and EA app caches. Games and saves are not touched.
-- **Developer tools:** npm, Yarn, pip, uv, NuGet, Go, Gradle, Cargo, Maven, Playwright.
+- **Developer tools:** npm, npx, Yarn, pip, uv, NuGet, Go, Gradle, Cargo, Maven, Playwright.
 - **Browsers:** Chrome, Edge, Brave, Vivaldi, Opera, Yandex Browser, Firefox (cache only).
 
 ## Safe by design
@@ -54,6 +54,10 @@ Some big items, such as all NuGet packages, are listed but only cleaned when you
 - **A check never changes anything.**
 - **Recycle Bin, not delete.** Changed your mind? Restore it from the Recycle Bin.
 - **Open apps are skipped.** winup checks which programs are running or hold the files open, and tells you what to close.
+  Developer caches wait for their tool too: the npx cache while an MCP server started with npx runs, npm's while npm runs.
+- **Too big for the Recycle Bin?** Then it stays where it is, and the report says why. One cleanup never puts more
+  in the bin than it can hold.
+- **One cleanup at a time,** from the app or the command line.
 - **Only known cache folders.** Documents, Desktop, Downloads, Pictures, OneDrive, browser profiles, app settings,
   SSH keys and virtual disks (WSL, Docker, VMs) are never touched.
 - **Every path is checked again** right before it moves, and shortcuts to other folders (links, junctions) are never followed.
@@ -70,6 +74,13 @@ winup check --demo              # try it with sample data; nothing is read or ch
 ```
 
 More: `winup history`, `winup rules`, `--lang en|uk`, `--yes`. The app takes `--demo` too.
+
+A range such as `2-9` leaves out items marked *only if you pick it*: pick those by their own number.
+Reports are kept for 30 days, 20 at most.
+
+Exit status: `0` done · `3` something you chose was skipped, or none of it could be moved (the report says why) ·
+`2` bad arguments · `1` unknown command, another winup is cleaning, or winup cannot write its folder ·
+`130` Ctrl+C (it stops after the current batch and still writes the report).
 
 ## Get it
 

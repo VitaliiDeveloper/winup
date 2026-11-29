@@ -192,6 +192,11 @@ public sealed class FakeBin(string dir) : IRecycler
 {
     public List<string> Recycled { get; } = [];
 
+    /// <summary>Like the real bin's maximum size on a drive: anything bigger is refused.</summary>
+    public long? MaxBytes { get; set; }
+
+    public string? CannotTake(string path, long bytes) => bytes > MaxBytes ? "too big for the Recycle Bin" : null;
+
     public string? Recycle(string path)
     {
         Directory.CreateDirectory(dir);
@@ -207,10 +212,16 @@ public sealed class FakeBin(string dir) : IRecycler
     }
 }
 
-/// <summary>Pretends these process names are running.</summary>
+/// <summary>Pretends these processes are running; the matching itself is winup's own (<see cref="BusyProcesses"/>).</summary>
 public sealed class FakeProbe : IAppProbe
 {
+    /// <summary>Process names running with a command line nobody can read.</summary>
     public HashSet<string> Running { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public IReadOnlyList<string> OpenApps(Candidate c) => c.Rule.Processes.Where(Running.Contains).ToList();
+    /// <summary>Processes with the command line they were started with (null: cannot be read).</summary>
+    public List<(string Name, string? CommandLine)> CommandLines { get; } = [];
+
+    public IReadOnlyList<string> OpenApps(Candidate c) =>
+        BusyProcesses.Find(c.Rule, Running.Select(n => new RunningProcess(n, null)).Concat(CommandLines.Select(p => new RunningProcess(p.Name, p.CommandLine))))
+            .Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 }

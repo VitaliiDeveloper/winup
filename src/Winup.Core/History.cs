@@ -25,7 +25,42 @@ public sealed class HistoryStore
         try { free = new DriveInfo(Path.GetPathRoot(_env[PathEnvironment.LocalAppData])!).AvailableFreeSpace; } catch { }
         var entry = new HistoryEntry(local, result.FreedBytes, result.Removed, result.Failed, result.Skipped.Count(), free, report);
         File.AppendAllText(HistoryFile, JsonSerializer.Serialize(entry) + Environment.NewLine, new UTF8Encoding(false));
+        Tidy(report);
         return entry;
+    }
+
+    public const int KeepReportsDays = 30, KeepReports = 20, KeepHistory = 500;
+
+    /// <summary>
+    /// winup's own files only: reports older than <see cref="KeepReportsDays"/> days, then beyond the newest
+    /// <see cref="KeepReports"/>, and history beyond its last <see cref="KeepHistory"/> runs. The report just written always stays.
+    /// </summary>
+    private void Tidy(string keep)
+    {
+        try
+        {
+            var cutoff = DateTime.UtcNow.AddDays(-KeepReportsDays);
+            var reports = new DirectoryInfo(ReportsDir).GetFiles("winup_*.md")
+                .Where(fi => (fi.Attributes & FileAttributes.ReparsePoint) == 0)
+                .OrderByDescending(fi => fi.LastWriteTimeUtc).ToList();
+            int kept = 0;
+            foreach (var fi in reports)
+            {
+                bool current = fi.FullName.Equals(keep, StringComparison.OrdinalIgnoreCase);
+                if (current || (fi.LastWriteTimeUtc >= cutoff && kept < KeepReports - 1)) { if (!current) kept++; continue; }
+                try { fi.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+            var lines = File.ReadAllLines(HistoryFile);
+            if (lines.Length > KeepHistory)
+            {
+                // a new file renamed over the old one: a crash halfway never leaves a cut history
+                var tmp = HistoryFile + ".tmp";
+                File.WriteAllLines(tmp, lines[^KeepHistory..], new UTF8Encoding(false));
+                File.Move(tmp, HistoryFile, overwrite: true);
+            }
+        }
+        catch (IOException) { } // tidying is best effort; the cleanup itself is done
+        catch (UnauthorizedAccessException) { }
     }
 
     public IReadOnlyList<HistoryEntry> Load()
@@ -48,6 +83,11 @@ public sealed class HistoryStore
         sb.AppendLine(r.ToRecycleBin
             ? Loc.F("Moved to the Recycle Bin: {0}. The space is freed when you empty the Recycle Bin.", Format.Bytes(r.FreedBytes))
             : Loc.F("Removed: {0}", Format.Bytes(r.FreedBytes)));
+        if (r.Interrupted)
+        {
+            sb.AppendLine();
+            sb.AppendLine(Loc.T("Interrupted. Only what is listed here was cleaned."));
+        }
         sb.AppendLine();
         foreach (var i in r.Items)
         {

@@ -5,6 +5,7 @@
 //        {a,b} alternatives and * inside one folder name. Links and junctions are never followed.
 // Whatever a rule says, SafetyPolicy.cs only deletes inside its allowed places and never protected names.
 // manual: listed, but only cleaned when you tick it yourself. processes: skipped while one of them runs.
+// commandLines: with processes, only a process whose command line contains one of these counts (or one that cannot be read).
 {
   "version": 1,
 
@@ -144,15 +145,22 @@
     { "id": "dev.npm", "level": "standard", "category": "dev", "kind": "contents",
       "label": "npm cache",
       "note": "Downloaded again by the next npm install (takes time and traffic).",
-      "paths": ["%LOCALAPPDATA%\\npm-cache\\_cacache", "%APPDATA%\\npm-cache\\_cacache"] },
+      "paths": ["%LOCALAPPDATA%\\npm-cache\\_cacache", "%APPDATA%\\npm-cache\\_cacache"],
+      "processes": ["node"], "commandLines": ["npm-cli.js"] },
+    // MCP servers and other tools started with npx run from here: never while one of them runs
+    { "id": "dev.npx", "level": "standard", "category": "dev", "kind": "contents",
+      "label": "npx cache",
+      "note": "Packages npx downloaded to run. npx downloads them again when needed. Skipped while something started with npx runs (MCP servers, for example).",
+      "paths": ["%LOCALAPPDATA%\\npm-cache\\_npx", "%APPDATA%\\npm-cache\\_npx"],
+      "processes": ["node"], "commandLines": ["\\npm-cache\\_npx\\", "npx-cli.js"] },
     { "id": "dev.yarn", "level": "standard", "category": "dev", "kind": "contents",
       "label": "Yarn cache",
       "note": "Downloaded again by the next install (takes time and traffic).",
-      "paths": ["%LOCALAPPDATA%\\Yarn\\Cache"] },
+      "paths": ["%LOCALAPPDATA%\\Yarn\\Cache"], "processes": ["node"], "commandLines": ["yarn"] },
     { "id": "dev.pip", "level": "standard", "category": "dev", "kind": "contents",
       "label": "pip cache",
       "note": "Downloaded again by the next install (takes time and traffic).",
-      "paths": ["%LOCALAPPDATA%\\pip\\Cache"] },
+      "paths": ["%LOCALAPPDATA%\\pip\\Cache"], "processes": ["pip", "pip3", "python", "python3", "py"], "commandLines": ["pip"] },
     { "id": "dev.uv", "level": "standard", "category": "dev", "kind": "contents",
       "label": "uv cache",
       "note": "Downloaded again by the next install (takes time and traffic).",
@@ -160,11 +168,11 @@
     { "id": "dev.nuget_http", "level": "standard", "category": "dev", "kind": "contents",
       "label": "NuGet HTTP cache",
       "note": "Downloaded again by the next restore (takes time and traffic).",
-      "paths": ["%LOCALAPPDATA%\\NuGet\\{v3-cache,plugins-cache}"] },
+      "paths": ["%LOCALAPPDATA%\\NuGet\\{v3-cache,plugins-cache}"], "processes": ["dotnet", "nuget", "MSBuild", "devenv", "rider64"] },
     { "id": "dev.go", "level": "standard", "category": "dev", "kind": "contents",
       "label": "Go build cache",
       "note": "The next build is slower once.",
-      "paths": ["%LOCALAPPDATA%\\go-build"] },
+      "paths": ["%LOCALAPPDATA%\\go-build"], "processes": ["go", "gopls"] },
     { "id": "dev.gradle", "level": "standard", "category": "dev", "kind": "contents",
       "label": "Gradle caches",
       "note": "Downloaded again by the next build. gradle.properties is not touched.",

@@ -16,15 +16,19 @@ public sealed class WindowsAppProbe : IAppProbe
     public IReadOnlyList<string> OpenApps(Candidate c)
     {
         var open = new List<string>();
+        bool needCommandLines = c.Rule.CommandLines.Count > 0;
         foreach (var name in c.Rule.Processes)
         {
             Process[] ps;
             try { ps = Process.GetProcessesByName(name); }
             catch { continue; }
-            if (ps.Length > 0)
+            foreach (var p in ps)
             {
-                var friendly = FriendlyName(ps[0]) ?? name;
+                var running = new RunningProcess(name, needCommandLines ? ProcessCommandLine.Read(p.Id) : null);
+                if (!BusyProcesses.Find(c.Rule, [running]).Any()) continue;
+                var friendly = FriendlyName(p) ?? name;
                 if (!open.Contains(friendly, StringComparer.OrdinalIgnoreCase)) open.Add(friendly);
+                break;
             }
             foreach (var p in ps) p.Dispose();
         }
@@ -110,4 +114,44 @@ public static class RestartManager
 
     [DllImport("rstrtmgr.dll")]
     private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, ref uint lpdwRebootReasons);
+}
+
+/// <summary>The command line a process was started with, read with the least rights Windows offers.</summary>
+public static class ProcessCommandLine
+{
+    /// <summary>Null when it cannot be read (another user's or an elevated process, or it has just ended).</summary>
+    public static string? Read(int pid)
+    {
+        var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            NtQueryInformationProcess(h, ProcessCommandLineInformation, IntPtr.Zero, 0, out int size);
+            if (size <= 0 || size > 1 << 20) return null;
+            var buf = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (NtQueryInformationProcess(h, ProcessCommandLineInformation, buf, size, out _) != 0) return null;
+                // the buffer starts with a UNICODE_STRING that points into the buffer itself
+                int length = (ushort)Marshal.ReadInt16(buf); // in bytes (USHORT)
+                var text = Marshal.ReadIntPtr(buf, IntPtr.Size);
+                return text == IntPtr.Zero ? "" : Marshal.PtrToStringUni(text, length / 2);
+            }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+        catch { return null; }
+        finally { CloseHandle(h); }
+    }
+
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const int ProcessCommandLineInformation = 60;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr h);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(IntPtr h, int infoClass, IntPtr info, int length, out int returnLength);
 }

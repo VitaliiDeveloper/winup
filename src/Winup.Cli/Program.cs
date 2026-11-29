@@ -11,14 +11,23 @@ public static class Program
         Console.OutputEncoding = Encoding.UTF8;
         Console.InputEncoding = Encoding.UTF8;
         bool color = !Console.IsOutputRedirected && Environment.GetEnvironmentVariable("NO_COLOR") is null && Ansi.Enable();
+        using var cts = new CancellationTokenSource();
         var app = new CommandLine(PathEnvironment.Current(), new RecycleBin(), new WindowsAppProbe(), Console.Out, Console.In,
-            interactive: !Console.IsInputRedirected && !Console.IsOutputRedirected, color: color);
+            interactive: !Console.IsInputRedirected && !Console.IsOutputRedirected, color: color, cancel: cts.Token);
+        Console.CancelKeyPress += (_, e) =>
+        {
+            // a check or a question: nothing to finish, so stop now; a cleanup: finish the current move and write the report
+            if (!app.Cleaning) Environment.Exit(CommandLine.ExitInterrupted);
+            e.Cancel = true;
+            cts.Cancel();
+        };
         return app.Run(args);
     }
 }
 
 /// <summary>The command line, with everything it touches passed in so tests can run it on a fake tree.</summary>
-public sealed class CommandLine(PathEnvironment env, IRecycler recycler, IAppProbe probe, TextWriter o, TextReader i, bool interactive, bool color)
+public sealed class CommandLine(PathEnvironment env, IRecycler recycler, IAppProbe probe, TextWriter o, TextReader i, bool interactive, bool color,
+    CancellationToken cancel = default)
 {
     private bool _color = color;
     private bool _demo;
@@ -150,15 +159,22 @@ public sealed class CommandLine(PathEnvironment env, IRecycler recycler, IAppPro
         if (!pick || shown.Count == 0) return 0;
         o.WriteLine();
         o.Write(Loc.T("Clean now? Numbers (1,3 or 2-5), a level (safe, standard, aggressive), or Enter to skip: "));
-        var chosen = Pick(i.ReadLine() ?? "", shown);
+        var leftOut = new List<Candidate>();
+        var chosen = Pick(i.ReadLine() ?? "", shown, leftOut);
+        foreach (var c in leftOut)
+            o.WriteLine($"{D}{Loc.F("Not taken by a range: {0}. To clean it, pick it by its own number ({1}).", c.Rule.LocalizedLabel, shown.IndexOf(c) + 1)}{N}");
         if (chosen.Count == 0) return 0;
         return Confirm(chosen, ask: true);
     }
 
-    /// <summary>"1,3 5-7 standard" → those candidates (numbers as listed; a level adds what it would clean).</summary>
-    public static List<Candidate> Pick(string answer, IReadOnlyList<Candidate> shown)
+    /// <summary>
+    /// "1,3 5-7 standard" → those candidates (numbers as listed; a level adds what it would clean).
+    /// A manual item goes only by its own number (or a range of one, 4-4): a range leaves it out and adds it to <paramref name="leftOut"/>.
+    /// </summary>
+    public static List<Candidate> Pick(string answer, IReadOnlyList<Candidate> shown, List<Candidate>? leftOut = null)
     {
         var set = new SortedSet<int>();
+        var skipped = new SortedSet<int>();
         foreach (var tok in answer.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries))
         {
             var lv = LevelFromWord(tok);
@@ -169,8 +185,13 @@ public sealed class CommandLine(PathEnvironment env, IRecycler recycler, IAppPro
             }
             var parts = tok.Split('-');
             if (parts.Length is 1 or 2 && int.TryParse(parts[0], out int a) && int.TryParse(parts[^1], out int b))
-                for (int k = Math.Max(1, a); k <= Math.Min(b, shown.Count); k++) set.Add(k - 1);
+                for (int k = Math.Max(1, a); k <= Math.Min(b, shown.Count); k++)
+                {
+                    if (a != b && shown[k - 1].Rule.Manual) skipped.Add(k - 1);
+                    else set.Add(k - 1);
+                }
         }
+        leftOut?.AddRange(skipped.Except(set).Select(k => shown[k]));
         return set.Select(k => shown[k]).ToList();
     }
 
@@ -202,10 +223,15 @@ public sealed class CommandLine(PathEnvironment env, IRecycler recycler, IAppPro
 
     private int Confirm(List<Candidate> chosen, bool ask)
     {
+        // picked, but open or in need of admin rights: that counts as not cleaned, as it would during the cleanup
+        bool skippedFirst = false;
         foreach (var c in chosen.Where(c => !c.Selectable))
+        {
             o.WriteLine($"{D}{Loc.F("Skipped: {0}", c.Rule.LocalizedLabel)}{N}");
+            skippedFirst = true;
+        }
         chosen = chosen.Where(c => c.Selectable).ToList();
-        if (chosen.Count == 0) return 0;
+        if (chosen.Count == 0) return skippedFirst ? ExitNotCleaned : 0;
         long total = chosen.Sum(c => c.Bytes);
         if (ask)
         {
@@ -223,7 +249,27 @@ public sealed class CommandLine(PathEnvironment env, IRecycler recycler, IAppPro
             o.WriteLine(Loc.F("Demo: {0} would go to the Recycle Bin. Nothing was changed.", Format.Bytes(total)));
             return 0;
         }
-        var result = new Cleaner(env, recycler, probe).Clean(chosen);
+        IDisposable? held;
+        try { held = RunLock.TryAcquire(env); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            o.WriteLine(R + Loc.F("Cannot use winup's folder {0}: {1} Nothing was changed.", env.DataDir, e.Message) + N);
+            return 1;
+        }
+        if (held is null)
+        {
+            o.WriteLine(R + Loc.T("Another winup is cleaning right now. Nothing was changed; try again when it finishes.") + N);
+            return 1;
+        }
+        using var _ = held;
+        // Ctrl+C from here on lets the current batch finish, then the report is still written
+        Cleaning = true;
+        try { return Moved(new Cleaner(env, recycler, probe).Clean(chosen, null, cancel), skippedFirst); }
+        finally { Cleaning = false; }
+    }
+
+    private int Moved(CleanResult result, bool skippedFirst)
+    {
         o.WriteLine();
         foreach (var item in result.Items)
         {
@@ -239,8 +285,21 @@ public sealed class CommandLine(PathEnvironment env, IRecycler recycler, IAppPro
         o.WriteLine();
         o.WriteLine(B + Loc.F("Moved to the Recycle Bin: {0}. The space is freed when you empty the Recycle Bin.", Format.Bytes(result.FreedBytes)) + N);
         o.WriteLine(D + Loc.F("Report: {0}", entry.Report) + N);
-        return 0;
+        if (result.Interrupted)
+        {
+            o.WriteLine(Y + Loc.T("Interrupted. Only what is listed here was cleaned.") + N);
+            return ExitInterrupted;
+        }
+        return skippedFirst || result.Items.Any(x => x.NotCleaned) ? ExitNotCleaned : 0;
     }
+
+    /// <summary>Something chosen was skipped or could not be moved at all (the report says why).</summary>
+    public const int ExitNotCleaned = 3;
+    /// <summary>Ctrl+C, as shells expect (128 + SIGINT).</summary>
+    public const int ExitInterrupted = 130;
+
+    /// <summary>True from the first move until the report is written: Ctrl+C then stops after the current batch instead of right away.</summary>
+    public bool Cleaning { get; private set; }
 
     private int History()
     {
